@@ -157,6 +157,31 @@ contract MockMidasRedemptionVault {
 
     function setStatus(uint256 requestId, uint8 status) external { requests[requestId].status = status; }
 
+}
+
+contract SnapMidasLifecycleTest {
+    uint256 constant UNIT = 1e18;
+
+    function _market(uint256 maxExposure)
+        internal
+        returns (SnapMidas snap, ERC20Mock stable, ERC20Mock rwa, ERC4626Mock vault)
+    {
+        stable = new ERC20Mock();
+        rwa = new ERC20Mock();
+        vault = new ERC4626Mock(address(stable));
+        SnapMidas implementation = new SnapMidas(vault, address(this), address(0));
+        ERC1967Proxy proxy = new ERC1967Proxy(
+            address(implementation), abi.encodeWithSignature("initialize(address)", address(this))
+        );
+        snap = SnapMidas(address(proxy));
+        MockPriceFeed feed = new MockPriceFeed();
+        snap.setDepegCheckDisabled(true);
+        snap.setAsset(address(rwa), address(feed), 0, 3600, maxExposure, UNIT);
+        stable.mint(address(this), 1_000 * UNIT);
+        stable.approve(address(vault), type(uint256).max);
+        vault.deposit(1_000 * UNIT, address(snap));
+    }
+
     function testMidasProcessedRequestBooksAndLowersExposure() external {
         (SnapMidas snap, ERC20Mock stable, ERC20Mock rwa, ERC4626Mock vault) = _market(100 * UNIT);
         MockMidasRedemptionVault midas = new MockMidasRedemptionVault();
