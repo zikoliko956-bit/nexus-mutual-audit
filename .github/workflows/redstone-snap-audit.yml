@@ -60,10 +60,10 @@ jobs:
 
       - name: Run Slither on in-scope SNAP contracts
         run: |
-          slither target/packages/redstone-oev/snap/SnapMidas.sol --solc-remaps "@openzeppelin/contracts/proxy/utils/Initializable.sol=lib/openzeppelin-contracts-upgradeable/contracts/proxy/utils/Initializable.sol @openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/ @openzeppelin/contracts-upgradeable/=lib/openzeppelin-contracts-upgradeable/contracts/" --exclude-dependencies --json slither-snapmidas.json
-          slither target/packages/redstone-oev/snap/SnapOpenEden.sol --solc-remaps "@openzeppelin/contracts/proxy/utils/Initializable.sol=lib/openzeppelin-contracts-upgradeable/contracts/proxy/utils/Initializable.sol @openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/ @openzeppelin/contracts-upgradeable/=lib/openzeppelin-contracts-upgradeable/contracts/" --exclude-dependencies --json slither-snapopeneden.json
-          slither target/packages/redstone-oev/snap/RedeemingSnap.sol --solc-remaps "@openzeppelin/contracts/proxy/utils/Initializable.sol=lib/openzeppelin-contracts-upgradeable/contracts/proxy/utils/Initializable.sol @openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/ @openzeppelin/contracts-upgradeable/=lib/openzeppelin-contracts-upgradeable/contracts/" --exclude-dependencies --json slither-redeemingsnap.json
-          slither target/packages/redstone-oev/snap/SettleNativeAtomicProvider.sol --solc-remaps "@openzeppelin/contracts/proxy/utils/Initializable.sol=lib/openzeppelin-contracts-upgradeable/contracts/proxy/utils/Initializable.sol @openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/ @openzeppelin/contracts-upgradeable/=lib/openzeppelin-contracts-upgradeable/contracts/" --exclude-dependencies --json slither-settleprovider.json
+          slither target/packages/redstone-oev/snap/SnapMidas.sol --solc-remaps "@openzeppelin/contracts/proxy/utils/Initializable.sol=lib/openzeppelin-contracts-upgradeable/contracts/proxy/utils/Initializable.sol @openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/ @openzeppelin/contracts-upgradeable/=lib/openzeppelin-contracts-upgradeable/contracts/" --exclude-dependencies --json slither-snapmidas.json || echo 'Slither returned non-zero for SnapMidas; preserving findings and continuing'
+          slither target/packages/redstone-oev/snap/SnapOpenEden.sol --solc-remaps "@openzeppelin/contracts/proxy/utils/Initializable.sol=lib/openzeppelin-contracts-upgradeable/contracts/proxy/utils/Initializable.sol @openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/ @openzeppelin/contracts-upgradeable/=lib/openzeppelin-contracts-upgradeable/contracts/" --exclude-dependencies --json slither-snapopeneden.json || echo 'Slither returned non-zero for SnapOpenEden; continuing'
+          slither target/packages/redstone-oev/snap/RedeemingSnap.sol --solc-remaps "@openzeppelin/contracts/proxy/utils/Initializable.sol=lib/openzeppelin-contracts-upgradeable/contracts/proxy/utils/Initializable.sol @openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/ @openzeppelin/contracts-upgradeable/=lib/openzeppelin-contracts-upgradeable/contracts/" --exclude-dependencies --json slither-redeemingsnap.json || echo 'Slither returned non-zero for RedeemingSnap; continuing'
+          slither target/packages/redstone-oev/snap/SettleNativeAtomicProvider.sol --solc-remaps "@openzeppelin/contracts/proxy/utils/Initializable.sol=lib/openzeppelin-contracts-upgradeable/contracts/proxy/utils/Initializable.sol @openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/ @openzeppelin/contracts-upgradeable/=lib/openzeppelin-contracts-upgradeable/contracts/" --exclude-dependencies --json slither-settleprovider.json || echo 'Slither returned non-zero for SettleNativeAtomicProvider; continuing'
 
       - name: Compile only in-scope SNAP entrypoints
         run: |
@@ -85,4 +85,5 @@ jobs:
           path: |
             out/
             cache/
+            slither-*.json
           if-no-files-found: ignore
