@@ -10,6 +10,11 @@ interface IPriceFeedFork {
     function latestRoundData() external view returns (uint80, int256, uint256, uint256, uint80);
 }
 
+interface IMorphoVaultLiquidityView {
+    function maxWithdraw(address owner) external view returns (uint256);
+    function previewWithdraw(uint256 assets) external view returns (uint256);
+}
+
 interface ISnapMainnetView {
     struct AssetView {
         address priceFeed;
@@ -41,6 +46,7 @@ contract SnapMainnetForkSmokeTest {
     );
     event MidasForkControls(bool paused, uint256 vaultLiquidity, uint256 maxPrice, uint256 maxAge, uint256 discountBps);
     event MidasQuoteSnapshot(bool quoteOk, uint256 sampleAmountIn, uint256 quotedStableOut, uint256 maxAmountIn);
+    event VaultLiquidityCrossCheck(uint256 snapLiquidity, uint256 vaultMaxWithdraw, uint256 previewSharesForSnapLiquidity);
     address constant SNAP_MIDAS = 0xdEEF55CD91aDb852fC6F7eb50a2411696Fd292Fe;
     address constant SNAP_OPENEDEN = 0x4e8e43608e0a07BC8335f768a02571314F76a734;
     address constant MTBILL = 0xDD629E5241CbC5919847783e6C96B2De4754e438;
@@ -107,6 +113,10 @@ contract SnapMainnetForkSmokeTest {
         emit MidasForkSnapshot(block.number, normalizedPrice, updatedAt, a.exposure, a.maxExposure);
         emit MidasForkControls(snap.paused(), snap.vaultLiquidity(), a.maxPrice, a.maxAge, a.discountBps);
         emit MidasQuoteSnapshot(quoteOk, sampleAmountIn, quotedStableOut, snap.maxAmountIn(MTBILL));
+        uint256 reportedLiquidity = snap.vaultLiquidity();
+        uint256 vaultMaxWithdraw = IMorphoVaultLiquidityView(snap.vault()).maxWithdraw(address(snap));
+        uint256 previewShares = IMorphoVaultLiquidityView(snap.vault()).previewWithdraw(reportedLiquidity);
+        emit VaultLiquidityCrossCheck(reportedLiquidity, vaultMaxWithdraw, previewShares);
     }
 
 }
