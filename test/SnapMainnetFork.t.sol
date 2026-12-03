@@ -47,6 +47,7 @@ contract SnapMainnetForkSmokeTest {
     event MidasForkControls(bool paused, uint256 vaultLiquidity, uint256 maxPrice, uint256 maxAge, uint256 discountBps);
     event MidasQuoteSnapshot(bool quoteOk, uint256 sampleAmountIn, uint256 quotedStableOut, uint256 maxAmountIn);
     event VaultLiquidityCrossCheck(uint256 snapLiquidity, uint256 vaultMaxWithdraw, uint256 previewSharesForSnapLiquidity);
+    event MorphoLiquidityBreakdown(address factory, uint256 idleStable, uint256 adapterMarketLiquidity, uint256 snapReportedLiquidity);
     address constant SNAP_MIDAS = 0xdEEF55CD91aDb852fC6F7eb50a2411696Fd292Fe;
     address constant SNAP_OPENEDEN = 0x4e8e43608e0a07BC8335f768a02571314F76a734;
     address constant MTBILL = 0xDD629E5241CbC5919847783e6C96B2De4754e438;
@@ -117,6 +118,9 @@ contract SnapMainnetForkSmokeTest {
         uint256 vaultMaxWithdraw = IMorphoVaultLiquidityView(snap.vault()).maxWithdraw(address(snap));
         uint256 previewShares = IMorphoVaultLiquidityView(snap.vault()).previewWithdraw(reportedLiquidity);
         emit VaultLiquidityCrossCheck(reportedLiquidity, vaultMaxWithdraw, previewShares);
+        uint256 idleStable = IERC20(snap.stable()).balanceOf(snap.vault());
+        uint256 adapterLiquidity = snap.morphoMarketLiquidity();
+        emit MorphoLiquidityBreakdown(snap.morphoAdapterFactory(), idleStable, adapterLiquidity, reportedLiquidity);
     }
 
 }
