@@ -1,0 +1,62 @@
+name: RedStone SNAP isolated compile
+
+on:
+  push:
+    branches:
+      - redstone-settle-fork-tests
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compile-snap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout audit harness
+        uses: actions/checkout@v4
+
+      - name: Checkout exact RedStone target commit
+        uses: actions/checkout@v4
+        with:
+          repository: redstone-finance/redstone-public-contracts
+          ref: f06cfcc33bc2b8ff023d31c8e7e6f93aaa046e24
+          path: target
+          persist-credentials: false
+
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: stable
+
+      - name: Configure isolated Foundry project
+        run: |
+          cat > foundry.toml <<'EOF'
+          [profile.default]
+          src = "target/packages/redstone-oev/snap"
+          test = "test"
+          out = "out"
+          libs = ["lib"]
+          solc_version = "0.8.24"
+          optimizer = true
+          optimizer_runs = 200
+          EOF
+
+      - name: Install OpenZeppelin dependencies
+        run: |
+          forge install OpenZeppelin/openzeppelin-contracts@v5.2.0 --no-git
+          forge install OpenZeppelin/openzeppelin-contracts-upgradeable@v5.2.0 --no-git
+
+      - name: Compile in-scope SNAP contracts
+        run: forge build --sizes
+
+      - name: Publish compiler output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: redstone-snap-compile-output
+          path: |
+            out/
+            cache/
+          if-no-files-found: ignore
