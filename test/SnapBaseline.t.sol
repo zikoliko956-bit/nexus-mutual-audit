@@ -257,7 +257,7 @@ contract MockOpenEdenVault is ERC20Mock {
     mapping(address => uint256) public pending;
 
     function redeem(uint256 shares, address receiver) external {
-        burn(msg.sender, shares);
+        _burn(msg.sender, shares);
         pending[receiver] += shares;
     }
 
@@ -270,7 +270,7 @@ contract MockOpenEdenVault is ERC20Mock {
     }
 
     function returnRwa(address receiver, uint256 amount) external {
-        mint(receiver, amount);
+        _mint(receiver, amount);
     }
 }
 
