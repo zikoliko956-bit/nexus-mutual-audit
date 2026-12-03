@@ -77,15 +77,15 @@ jobs:
       - name: Run baseline SNAP regression tests
         run: forge test --match-path test/SnapBaseline.t.sol -vvv
 
-      - name: Run read-only mainnet fork smoke tests (when RPC secret is configured)
+      - name: Run read-only mainnet fork smoke tests
         env:
           MAINNET_RPC_URL: ${{ secrets.MAINNET_RPC_URL }}
         run: |
           if [ -z "$MAINNET_RPC_URL" ]; then
-            echo "MAINNET_RPC_URL secret is not configured; skipping fork smoke tests."
-          else
-            forge test --match-path test/SnapMainnetFork.t.sol --fork-url "$MAINNET_RPC_URL" -vvv
+            MAINNET_RPC_URL="https://eth.llamarpc.com"
+            echo "MAINNET_RPC_URL secret is not configured; using public Ethereum RPC for read-only fork tests."
           fi
+          forge test --match-path test/SnapMainnetFork.t.sol --fork-url "$MAINNET_RPC_URL" -vvv
 
       - name: Publish compiler output
         if: always()
