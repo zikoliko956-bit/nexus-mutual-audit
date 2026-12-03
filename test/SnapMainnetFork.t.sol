@@ -139,9 +139,6 @@ contract SnapMainnetForkSmokeTest {
         _emitRedemptionSnapshot(snap, a.exposure);
     }
 
-}
-
-
     function _emitLiquiditySnapshot(ISnapMainnetView snap) internal {
         uint256 reportedLiquidity = snap.vaultLiquidity();
         uint256 vaultMaxWithdraw = IMorphoVaultLiquidityView(snap.vault()).maxWithdraw(address(snap));
@@ -168,3 +165,4 @@ contract SnapMainnetForkSmokeTest {
             allowanceToMidas
         );
     }
+}
