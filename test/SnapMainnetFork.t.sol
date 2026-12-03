@@ -135,6 +135,14 @@ contract SnapMainnetForkSmokeTest {
         emit MidasForkSnapshot(block.number, normalizedPrice, updatedAt, a.exposure, a.maxExposure);
         emit MidasForkControls(snap.paused(), snap.vaultLiquidity(), a.maxPrice, a.maxAge, a.discountBps);
         emit MidasQuoteSnapshot(quoteOk, sampleAmountIn, quotedStableOut, snap.maxAmountIn(MTBILL));
+        _emitLiquiditySnapshot(snap);
+        _emitRedemptionSnapshot(snap, a.exposure);
+    }
+
+}
+
+
+    function _emitLiquiditySnapshot(ISnapMainnetView snap) internal {
         uint256 reportedLiquidity = snap.vaultLiquidity();
         uint256 vaultMaxWithdraw = IMorphoVaultLiquidityView(snap.vault()).maxWithdraw(address(snap));
         uint256 previewShares = IMorphoVaultLiquidityView(snap.vault()).previewWithdraw(reportedLiquidity);
@@ -142,20 +150,21 @@ contract SnapMainnetForkSmokeTest {
         uint256 idleStable = IERC20Fork(snap.stable()).balanceOf(snap.vault());
         uint256 adapterLiquidity = snap.morphoMarketLiquidity();
         emit MorphoLiquidityBreakdown(snap.morphoAdapterFactory(), idleStable, adapterLiquidity, reportedLiquidity);
+    }
+
+    function _emitRedemptionSnapshot(ISnapMainnetView snap, uint256 exposure) internal {
         address redemptionVault = snap.midasVault(MTBILL);
-        uint256 snapStableBalance = IERC20Fork(snap.stable()).balanceOf(address(snap));
-        uint256 snapRwaBalance = IERC20Fork(MTBILL).balanceOf(address(snap));
+        uint256 stableBalance = IERC20Fork(snap.stable()).balanceOf(address(snap));
+        uint256 rwaBalance = IERC20Fork(MTBILL).balanceOf(address(snap));
         uint256 allowanceToMidas = IERC20Fork(MTBILL).allowance(address(snap), redemptionVault);
         emit MidasRedemptionState(
             snap.redeemer(),
             snap.sanctionsList(),
             redemptionVault,
-            snapStableBalance,
-            snapRwaBalance,
+            stableBalance,
+            rwaBalance,
             snap.accounted(MTBILL),
-            a.exposure,
+            exposure,
             allowanceToMidas
         );
     }
-
-}
