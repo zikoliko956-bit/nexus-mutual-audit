@@ -5,6 +5,7 @@ import {ERC20Mock} from "@openzeppelin/contracts/mocks/token/ERC20Mock.sol";
 import {ERC4626Mock} from "@openzeppelin/contracts/mocks/token/ERC4626Mock.sol";
 import {ERC1967Proxy} from "@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol";
 import {SnapMidas} from "../target/packages/redstone-oev/snap/SnapMidas.sol";
+import {Asset} from "../target/packages/redstone-oev/snap/SettleNativeAtomicProviderStorageV1.sol";
 
 contract SnapCaller {
     function pause(SnapMidas snap) external { snap.pause(); }
@@ -99,8 +100,8 @@ contract SnapBaselineTest {
         );
         require(!ok, "sell bypassed minOut");
         require(snap.accounted(address(rwa)) == 0, "accounting changed after reverted sell");
-        (,,,, uint256 exposure,) = snap.assets(address(rwa));
-        require(exposure == 0, "exposure changed after reverted sell");
+        Asset memory asset = snap.assets(address(rwa));
+        require(asset.exposure == 0, "exposure changed after reverted sell");
     }
 
     function testSellEnforcesMaxExposure() external {
@@ -125,7 +126,7 @@ contract SnapBaselineTest {
         require(out == 10 * UNIT, "unexpected quote output");
         require(stable.balanceOf(address(this)) == beforeStable + out, "stable payout mismatch");
         require(snap.accounted(address(rwa)) == 10 * UNIT, "accounted mismatch");
-        (,,,, uint256 exposure,) = snap.assets(address(rwa));
-        require(exposure == 10 * UNIT, "exposure mismatch");
+        Asset memory asset = snap.assets(address(rwa));
+        require(asset.exposure == 10 * UNIT, "exposure mismatch");
     }
 }
