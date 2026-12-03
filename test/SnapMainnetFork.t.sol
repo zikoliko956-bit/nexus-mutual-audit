@@ -1,20 +1,45 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
+interface IERC20MetadataFork {
+    function decimals() external view returns (uint8);
+}
+
+interface IPriceFeedFork {
+    function decimals() external view returns (uint8);
+    function latestRoundData() external view returns (uint80, int256, uint256, uint256, uint80);
+}
+
 interface ISnapMainnetView {
+    struct AssetView {
+        address priceFeed;
+        uint16 discountBps;
+        uint32 maxAge;
+        uint256 maxExposure;
+        uint256 exposure;
+        uint256 maxPrice;
+    }
+
     function owner() external view returns (address);
     function paused() external view returns (bool);
     function vaultLiquidity() external view returns (uint256);
+    function stable() external view returns (address);
+    function vault() external view returns (address);
+    function assets(address rwa) external view returns (AssetView memory);
+    function midasVault(address rwa) external view returns (address);
 }
 
 contract SnapMainnetForkSmokeTest {
     address constant SNAP_MIDAS = 0xdEEF55CD91aDb852fC6F7eb50a2411696Fd292Fe;
     address constant SNAP_OPENEDEN = 0x4e8e43608e0a07BC8335f768a02571314F76a734;
+    address constant MTBILL = 0xDD629E5241CbC5919847783e6C96B2De4754e438;
 
     function _checkProxy(address target) internal view {
         require(target.code.length > 0, "proxy has no code on fork");
         ISnapMainnetView snap = ISnapMainnetView(target);
         require(snap.owner() != address(0), "proxy owner is zero");
+        require(snap.stable() != address(0), "stable is zero");
+        require(snap.vault() != address(0), "vault is zero");
         // Read-only checks: no state changes or transactions are sent to mainnet.
         snap.paused();
         snap.vaultLiquidity();
@@ -26,5 +51,38 @@ contract SnapMainnetForkSmokeTest {
 
     function testSnapOpenEdenMainnetProxyReadOnlySmoke() external view {
         _checkProxy(SNAP_OPENEDEN);
+    }
+
+    // Validate the actual deployed mTBILL configuration and independently
+    // reproduce the price-ceiling normalization used by the in-scope SNAP code.
+    function testMidasMTBillFeedAndMaxPriceOnMainnetFork() external view {
+        ISnapMainnetView snap = ISnapMainnetView(SNAP_MIDAS);
+        require(MTBILL.code.length > 0, "mTBILL token missing");
+        ISnapMainnetView.AssetView memory a = snap.assets(MTBILL);
+        require(a.priceFeed != address(0), "mTBILL not configured");
+        require(a.maxAge > 0, "mTBILL maxAge is zero");
+        require(snap.midasVault(MTBILL) != address(0), "mTBILL redemption vault unset");
+
+        (,, , int256 answer, uint256 updatedAt,) = _readFeed(a.priceFeed);
+        require(answer > 0, "mTBILL feed answer invalid");
+        require(updatedAt <= block.timestamp, "mTBILL feed timestamp is future");
+        require(block.timestamp - updatedAt <= a.maxAge, "mTBILL feed stale");
+
+        uint256 stableScale = 10 ** IERC20MetadataFork(snap.stable()).decimals();
+        uint256 feedScale = 10 ** IPriceFeedFork(a.priceFeed).decimals();
+        uint256 rwaScale = 10 ** IERC20MetadataFork(MTBILL).decimals();
+        uint256 value = uint256(answer) * stableScale;
+        uint256 units = feedScale * rwaScale;
+        uint256 normalizedPrice = (value * 1e18) / units;
+        require(normalizedPrice <= a.maxPrice, "configured maxPrice below live feed price");
+        require(a.discountBps < 10_000, "invalid configured discount");
+    }
+
+    function _readFeed(address feed)
+        internal
+        view
+        returns (uint80 roundId, int256 answer, uint256 startedAt, uint256 updatedAt, uint80 answeredInRound)
+    {
+        return IPriceFeedFork(feed).latestRoundData();
     }
 }
