@@ -7,6 +7,7 @@ interface IERC20MetadataFork {
 
 interface IERC20Fork {
     function balanceOf(address account) external view returns (uint256);
+    function allowance(address owner, address spender) external view returns (uint256);
 }
 
 interface IPriceFeedFork {
@@ -30,12 +31,16 @@ interface ISnapMainnetView {
     }
 
     function owner() external view returns (address);
+    function redeemer() external view returns (address);
+    function sanctionsList() external view returns (address);
+    function accounted(address rwa) external view returns (uint256);
     function paused() external view returns (bool);
     function vaultLiquidity() external view returns (uint256);
     function stable() external view returns (address);
     function vault() external view returns (address);
     function assets(address rwa) external view returns (AssetView memory);
     function midasVault(address rwa) external view returns (address);
+    function filed(address rwa, address redemptionVault, uint256 requestId) external view returns (uint256);
     function quote(address rwa, uint256 amountIn) external view returns (uint256);
     function maxAmountIn(address rwa) external view returns (uint256);
     function morphoAdapterFactory() external view returns (address);
@@ -54,6 +59,16 @@ contract SnapMainnetForkSmokeTest {
     event MidasQuoteSnapshot(bool quoteOk, uint256 sampleAmountIn, uint256 quotedStableOut, uint256 maxAmountIn);
     event VaultLiquidityCrossCheck(uint256 snapLiquidity, uint256 vaultMaxWithdraw, uint256 previewSharesForSnapLiquidity);
     event MorphoLiquidityBreakdown(address factory, uint256 idleStable, uint256 adapterMarketLiquidity, uint256 snapReportedLiquidity);
+    event MidasRedemptionState(
+        address redeemer,
+        address sanctionsList,
+        address redemptionVault,
+        uint256 snapStableBalance,
+        uint256 snapRwaBalance,
+        uint256 accountedRwa,
+        uint256 exposure,
+        uint256 filedAllowance
+    );
     address constant SNAP_MIDAS = 0xdEEF55CD91aDb852fC6F7eb50a2411696Fd292Fe;
     address constant SNAP_OPENEDEN = 0x4e8e43608e0a07BC8335f768a02571314F76a734;
     address constant MTBILL = 0xDD629E5241CbC5919847783e6C96B2De4754e438;
@@ -127,6 +142,20 @@ contract SnapMainnetForkSmokeTest {
         uint256 idleStable = IERC20Fork(snap.stable()).balanceOf(snap.vault());
         uint256 adapterLiquidity = snap.morphoMarketLiquidity();
         emit MorphoLiquidityBreakdown(snap.morphoAdapterFactory(), idleStable, adapterLiquidity, reportedLiquidity);
+        address redemptionVault = snap.midasVault(MTBILL);
+        uint256 snapStableBalance = IERC20Fork(snap.stable()).balanceOf(address(snap));
+        uint256 snapRwaBalance = IERC20Fork(MTBILL).balanceOf(address(snap));
+        uint256 allowanceToMidas = IERC20Fork(MTBILL).allowance(address(snap), redemptionVault);
+        emit MidasRedemptionState(
+            snap.redeemer(),
+            snap.sanctionsList(),
+            redemptionVault,
+            snapStableBalance,
+            snapRwaBalance,
+            snap.accounted(MTBILL),
+            a.exposure,
+            allowanceToMidas
+        );
     }
 
 }
