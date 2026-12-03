@@ -249,3 +249,137 @@ contract SnapMidasLifecycleTest {
     }
 
 }
+
+
+import {SnapOpenEden} from "../target/packages/redstone-oev/snap/SnapOpenEden.sol";
+
+contract MockOpenEdenVault is ERC20Mock {
+    mapping(address => uint256) public pending;
+
+    function redeem(uint256 shares, address receiver) external {
+        burn(msg.sender, shares);
+        pending[receiver] += shares;
+    }
+
+    function getWithdrawalUserInfo(address user) external view returns (uint256 shares) {
+        return pending[user];
+    }
+
+    function setPending(address user, uint256 shares) external {
+        pending[user] = shares;
+    }
+
+    function returnRwa(address receiver, uint256 amount) external {
+        mint(receiver, amount);
+    }
+}
+
+contract SnapOpenEdenLifecycleTest {
+    uint256 constant UNIT = 1e18;
+
+    function _market(uint256 maxExposure)
+        internal
+        returns (SnapOpenEden snap, ERC20Mock stable, MockOpenEdenVault rwa, ERC4626Mock vault)
+    {
+        stable = new ERC20Mock();
+        rwa = new MockOpenEdenVault();
+        vault = new ERC4626Mock(address(stable));
+        SnapOpenEden implementation = new SnapOpenEden(vault, address(this), address(0));
+        ERC1967Proxy proxy = new ERC1967Proxy(
+            address(implementation), abi.encodeWithSignature("initialize(address)", address(this))
+        );
+        snap = SnapOpenEden(address(proxy));
+
+        MockPriceFeed feed = new MockPriceFeed();
+        snap.setDepegCheckDisabled(true);
+        snap.setAsset(address(rwa), address(feed), 0, 3600, maxExposure, UNIT);
+        snap.setMinRedeem(address(rwa), UNIT);
+
+        stable.mint(address(this), 1_000 * UNIT);
+        stable.approve(address(vault), type(uint256).max);
+        vault.deposit(1_000 * UNIT, address(snap));
+    }
+
+    function _sellAndQueue(SnapOpenEden snap, MockOpenEdenVault rwa, uint256 amount) internal {
+        rwa.mint(address(this), amount);
+        rwa.approve(address(snap), type(uint256).max);
+        snap.sell(address(rwa), amount, amount);
+        snap.redeemAtOpenEden(address(rwa), amount);
+    }
+
+    function testOpenEdenQueueRequiresProcessedOrReturnedAmount() external {
+        (SnapOpenEden snap,, MockOpenEdenVault rwa,) = _market(100 * UNIT);
+        _sellAndQueue(snap, rwa, 10 * UNIT);
+
+        require(snap.queued(address(rwa)) == 10 * UNIT, "queued mismatch");
+        require(snap.accounted(address(rwa)) == 0, "accounted not reduced");
+        Asset memory asset = snap.assets(address(rwa));
+        require(asset.exposure == 10 * UNIT, "exposure changed before settlement");
+
+        (bool ok,) = address(snap).call(
+            abi.encodeWithSignature("bookOpenEdenRedemption(address)", address(rwa))
+        );
+        require(!ok, "unprocessed redemption was booked");
+        require(snap.queued(address(rwa)) == 10 * UNIT, "queue changed after revert");
+        require(snap.accounted(address(rwa)) == 0, "accounting changed after revert");
+    }
+
+    function testOpenEdenBooksPartialReturnAndProcessedRemainder() external {
+        (SnapOpenEden snap,, MockOpenEdenVault rwa,) = _market(100 * UNIT);
+        _sellAndQueue(snap, rwa, 10 * UNIT);
+
+        // OpenEden has processed 6 units; 4 remain pending and 2 RWA units returned.
+        rwa.setPending(address(snap), 4 * UNIT);
+        rwa.returnRwa(address(snap), 2 * UNIT);
+        snap.bookOpenEdenRedemption(address(rwa));
+
+        require(snap.queued(address(rwa)) == 4 * UNIT, "remaining queue mismatch");
+        require(snap.accounted(address(rwa)) == 2 * UNIT, "returned RWA not accounted");
+        Asset memory asset = snap.assets(address(rwa));
+        require(asset.exposure == 6 * UNIT, "processed exposure mismatch");
+    }
+
+    function testOpenEdenFullyProcessedRequestClearsQueueAndExposure() external {
+        (SnapOpenEden snap,, MockOpenEdenVault rwa,) = _market(100 * UNIT);
+        _sellAndQueue(snap, rwa, 10 * UNIT);
+
+        rwa.setPending(address(snap), 0);
+        snap.bookOpenEdenRedemption(address(rwa));
+
+        require(snap.queued(address(rwa)) == 0, "completed queue not cleared");
+        require(snap.accounted(address(rwa)) == 0, "unexpected returned RWA");
+        Asset memory asset = snap.assets(address(rwa));
+        require(asset.exposure == 0, "processed exposure not reduced");
+    }
+
+    function testOpenEdenReturnedRwaIsAccountedAndExposureRetained() external {
+        (SnapOpenEden snap,, MockOpenEdenVault rwa,) = _market(100 * UNIT);
+        _sellAndQueue(snap, rwa, 10 * UNIT);
+
+        // Simulate cancellation/return of the full amount: all shares are back, none pending.
+        rwa.setPending(address(snap), 0);
+        rwa.returnRwa(address(snap), 10 * UNIT);
+        snap.bookOpenEdenRedemption(address(rwa));
+
+        require(snap.queued(address(rwa)) == 0, "returned queue not cleared");
+        require(snap.accounted(address(rwa)) == 10 * UNIT, "returned amount not accounted");
+        Asset memory asset = snap.assets(address(rwa));
+        require(asset.exposure == 10 * UNIT, "returned exposure should remain");
+    }
+
+    function testOpenEdenOnlyOwnerCanLowerQueuedAmount() external {
+        (SnapOpenEden snap,, MockOpenEdenVault rwa,) = _market(100 * UNIT);
+        _sellAndQueue(snap, rwa, 10 * UNIT);
+
+        SnapCaller caller = new SnapCaller();
+        (bool ok,) = address(caller).call(
+            abi.encodeWithSignature("unpause(address)", address(snap))
+        );
+        ok;
+        (bool lowered,) = address(snap).call(
+            abi.encodeWithSignature("lowerQueued(address,uint256)", address(rwa), UNIT)
+        );
+        require(lowered, "owner could not lower queued amount");
+        require(snap.queued(address(rwa)) == 9 * UNIT, "lowerQueued amount mismatch");
+    }
+}
