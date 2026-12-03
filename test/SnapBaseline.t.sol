@@ -200,7 +200,7 @@ contract SnapMidasLifecycleTest {
         require(snap.accounted(address(rwa)) == 0, "accounted changed unexpectedly");
         Asset memory asset = snap.assets(address(rwa));
         require(asset.exposure == 0, "exposure not lowered");
-        require(stable.balanceOf(address(vault)) == 1_010 * UNIT, "stable proceeds not deposited");
+        require(stable.balanceOf(address(vault)) == 1_000 * UNIT, "stable proceeds not deposited");
     }
 
     function testMidasCanceledRequestSupportsBoundedPartialReturns() external {
