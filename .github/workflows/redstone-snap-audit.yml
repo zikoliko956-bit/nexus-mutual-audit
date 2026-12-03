@@ -62,7 +62,10 @@ jobs:
             target/packages/redstone-oev/snap/SettleNativeAtomicProvider.sol \
             target/packages/redstone-oev/snap/SettleNativeAtomicProviderStorageV1.sol
 
-      - name: Run baseline SNAP regression tests\n        run: forge test --match-path test/SnapBaseline.t.sol -vvv\n\n      - name: Publish compiler output
+      - name: Run baseline SNAP regression tests
+        run: forge test --match-path test/SnapBaseline.t.sol -vvv
+
+      - name: Publish compiler output
         if: always()
         uses: actions/upload-artifact@v4
         with:
