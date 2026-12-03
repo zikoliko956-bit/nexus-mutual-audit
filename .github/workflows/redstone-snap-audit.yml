@@ -39,6 +39,7 @@ jobs:
           out = "out"
           libs = ["lib"]
           remappings = [
+            "@openzeppelin/contracts/proxy/utils/Initializable.sol=lib/openzeppelin-contracts-upgradeable/contracts/proxy/utils/Initializable.sol",
             "@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/",
             "@openzeppelin/contracts-upgradeable/=lib/openzeppelin-contracts-upgradeable/contracts/"
           ]
