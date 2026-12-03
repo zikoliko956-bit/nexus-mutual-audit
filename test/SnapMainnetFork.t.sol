@@ -20,6 +20,10 @@ interface IMorphoVaultLiquidityView {
     function previewWithdraw(uint256 assets) external view returns (uint256);
 }
 
+interface IOpenEdenPendingView {
+    function getWithdrawalUserInfo(address user) external view returns (uint256 shares);
+}
+
 interface ISnapMainnetView {
     struct AssetView {
         address priceFeed;
@@ -45,6 +49,8 @@ interface ISnapMainnetView {
     function maxAmountIn(address rwa) external view returns (uint256);
     function morphoAdapterFactory() external view returns (address);
     function morphoMarketLiquidity() external view returns (uint256);
+    function queued(address rwa) external view returns (uint256);
+    function minRedeem(address rwa) external view returns (uint256);
 }
 
 contract SnapMainnetForkSmokeTest {
@@ -69,9 +75,22 @@ contract SnapMainnetForkSmokeTest {
         uint256 exposure,
         uint256 filedAllowance
     );
+    event OpenEdenRedemptionState(
+        address redeemer,
+        address sanctionsList,
+        address rwa,
+        uint256 stableBalance,
+        uint256 rwaBalance,
+        uint256 accounted,
+        uint256 exposure,
+        uint256 queued,
+        uint256 pending,
+        uint256 minRedeem
+    );
     address constant SNAP_MIDAS = 0xdEEF55CD91aDb852fC6F7eb50a2411696Fd292Fe;
     address constant SNAP_OPENEDEN = 0x4e8e43608e0a07BC8335f768a02571314F76a734;
     address constant MTBILL = 0xDD629E5241CbC5919847783e6C96B2De4754e438;
+    address constant TBILL = 0xdd50C053C096CB04A3e3362E2b622529EC5f2e8a;
 
     function _checkProxy(address target) internal view {
         require(target.code.length > 0, "proxy has no code on fork");
@@ -147,6 +166,38 @@ contract SnapMainnetForkSmokeTest {
         uint256 idleStable = IERC20Fork(snap.stable()).balanceOf(snap.vault());
         uint256 adapterLiquidity = snap.morphoMarketLiquidity();
         emit MorphoLiquidityBreakdown(snap.morphoAdapterFactory(), idleStable, adapterLiquidity, reportedLiquidity);
+    }
+
+    function testOpenEdenTBILLRedemptionSnapshotOnMainnetFork() external {
+        ISnapMainnetView snap = ISnapMainnetView(SNAP_OPENEDEN);
+        require(TBILL.code.length > 0, "OpenEden TBILL token missing");
+        ISnapMainnetView.AssetView memory a = snap.assets(TBILL);
+        require(a.priceFeed != address(0), "TBILL not configured on SnapOpenEden");
+        (, int256 answer,, uint256 updatedAt,) = IPriceFeedFork(a.priceFeed).latestRoundData();
+        require(answer > 0, "TBILL feed answer invalid");
+        require(updatedAt <= block.timestamp, "TBILL feed timestamp is future");
+        require(block.timestamp - updatedAt <= a.maxAge, "TBILL feed stale");
+        _emitOpenEdenRedemptionSnapshot(snap, a.exposure);
+    }
+
+    function _emitOpenEdenRedemptionSnapshot(ISnapMainnetView snap, uint256 exposure) internal {
+        uint256 stableBalance = IERC20Fork(snap.stable()).balanceOf(address(snap));
+        uint256 rwaBalance = IERC20Fork(TBILL).balanceOf(address(snap));
+        uint256 accounted = snap.accounted(TBILL);
+        uint256 queuedAmount = snap.queued(TBILL);
+        uint256 pending = IOpenEdenPendingView(TBILL).getWithdrawalUserInfo(address(snap));
+        emit OpenEdenRedemptionState(
+            snap.redeemer(),
+            snap.sanctionsList(),
+            TBILL,
+            stableBalance,
+            rwaBalance,
+            accounted,
+            exposure,
+            queuedAmount,
+            pending,
+            snap.minRedeem(TBILL)
+        );
     }
 
     function _emitRedemptionSnapshot(ISnapMainnetView snap, uint256 exposure) internal {
