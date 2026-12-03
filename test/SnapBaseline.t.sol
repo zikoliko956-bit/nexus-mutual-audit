@@ -130,3 +130,97 @@ contract SnapBaselineTest {
         require(asset.exposure == 10 * UNIT, "exposure mismatch");
     }
 }
+
+
+interface IMidasMockToken { function transferFrom(address from, address to, uint256 amount) external returns (bool); }
+
+contract MockMidasRedemptionVault {
+    struct Request { address sender; address tokenOut; uint8 status; uint256 amount; }
+    mapping(uint256 => Request) public requests;
+    uint256 public nextId = 1;
+    address public rwaToken;
+
+    function setRwaToken(address token) external { rwaToken = token; }
+
+    function redeemRequest(address tokenOut, uint256 amount) external returns (uint256 requestId) {
+        IMidasMockToken(rwaToken).transferFrom(msg.sender, address(this), amount);
+        requestId = nextId++;
+        requests[requestId] = Request(msg.sender, tokenOut, 0, amount);
+    }
+
+    function redeemRequests(uint256 requestId)
+        external view returns (address sender, address tokenOut, uint8 status, uint256 amountMToken, uint256 mTokenRate, uint256 tokenOutRate)
+    {
+        Request memory r = requests[requestId];
+        return (r.sender, r.tokenOut, r.status, r.amount, 1, 1);
+    }
+
+    function setStatus(uint256 requestId, uint8 status) external { requests[requestId].status = status; }
+
+    function testMidasProcessedRequestBooksAndLowersExposure() external {
+        (SnapMidas snap, ERC20Mock stable, ERC20Mock rwa, ERC4626Mock vault) = _market(100 * UNIT);
+        MockMidasRedemptionVault midas = new MockMidasRedemptionVault();
+        midas.setRwaToken(address(rwa));
+        snap.setMidasVault(address(rwa), address(midas));
+        rwa.mint(address(this), 10 * UNIT);
+        rwa.approve(address(snap), type(uint256).max);
+        snap.sell(address(rwa), 10 * UNIT, 10 * UNIT);
+        uint256 requestId = snap.redeemAtMidas(address(rwa), 10 * UNIT);
+        require(snap.accounted(address(rwa)) == 0, "accounted not reduced on filing");
+        require(snap.filed(address(rwa), address(midas), requestId) == 10 * UNIT, "filed mismatch");
+        midas.setStatus(requestId, 1);
+        stable.mint(address(snap), 10 * UNIT);
+        snap.bookMidasRedemption(address(rwa), address(midas), requestId);
+        require(snap.filed(address(rwa), address(midas), requestId) == 0, "filed not cleared");
+        require(snap.accounted(address(rwa)) == 0, "accounted changed unexpectedly");
+        Asset memory asset = snap.assets(address(rwa));
+        require(asset.exposure == 0, "exposure not lowered");
+        require(stable.balanceOf(address(vault)) == 1_010 * UNIT, "stable proceeds not deposited");
+    }
+
+    function testMidasCanceledRequestSupportsBoundedPartialReturns() external {
+        (SnapMidas snap, , ERC20Mock rwa, ) = _market(100 * UNIT);
+        MockMidasRedemptionVault midas = new MockMidasRedemptionVault();
+        midas.setRwaToken(address(rwa));
+        snap.setMidasVault(address(rwa), address(midas));
+        rwa.mint(address(this), 10 * UNIT);
+        rwa.approve(address(snap), type(uint256).max);
+        snap.sell(address(rwa), 10 * UNIT, 10 * UNIT);
+        uint256 requestId = snap.redeemAtMidas(address(rwa), 10 * UNIT);
+        midas.setStatus(requestId, 2);
+        rwa.mint(address(snap), 4 * UNIT);
+        snap.accountReturned(address(rwa), address(midas), requestId, 4 * UNIT);
+        require(snap.filed(address(rwa), address(midas), requestId) == 6 * UNIT, "partial filed mismatch");
+        require(snap.accounted(address(rwa)) == 4 * UNIT, "partial return not accounted");
+        rwa.mint(address(snap), 6 * UNIT);
+        (bool excessive,) = address(snap).call(
+            abi.encodeWithSignature("accountReturned(address,address,uint256,uint256)", address(rwa), address(midas), requestId, 7 * UNIT)
+        );
+        require(!excessive, "return exceeded remaining filed amount");
+        snap.accountReturned(address(rwa), address(midas), requestId, 6 * UNIT);
+        require(snap.filed(address(rwa), address(midas), requestId) == 0, "filed not exhausted");
+        require(snap.accounted(address(rwa)) == 10 * UNIT, "full return accounting mismatch");
+        Asset memory asset = snap.assets(address(rwa));
+        require(asset.exposure == 10 * UNIT, "returned RWA exposure should remain");
+    }
+
+    function testMidasWriteOffOnlyRemovesUnreturnedRemainder() external {
+        (SnapMidas snap, , ERC20Mock rwa, ) = _market(100 * UNIT);
+        MockMidasRedemptionVault midas = new MockMidasRedemptionVault();
+        midas.setRwaToken(address(rwa));
+        snap.setMidasVault(address(rwa), address(midas));
+        rwa.mint(address(this), 10 * UNIT);
+        rwa.approve(address(snap), type(uint256).max);
+        snap.sell(address(rwa), 10 * UNIT, 10 * UNIT);
+        uint256 requestId = snap.redeemAtMidas(address(rwa), 10 * UNIT);
+        midas.setStatus(requestId, 2);
+        rwa.mint(address(snap), 4 * UNIT);
+        snap.accountReturned(address(rwa), address(midas), requestId, 4 * UNIT);
+        snap.writeOff(address(rwa), address(midas), requestId);
+        require(snap.filed(address(rwa), address(midas), requestId) == 0, "writeoff did not clear remainder");
+        require(snap.accounted(address(rwa)) == 4 * UNIT, "writeoff altered returned accounting");
+        Asset memory asset = snap.assets(address(rwa));
+        require(asset.exposure == 4 * UNIT, "writeoff exposure mismatch");
+    }
+
+}
