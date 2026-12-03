@@ -5,6 +5,10 @@ interface IERC20MetadataFork {
     function decimals() external view returns (uint8);
 }
 
+interface IERC20Fork {
+    function balanceOf(address account) external view returns (uint256);
+}
+
 interface IPriceFeedFork {
     function decimals() external view returns (uint8);
     function latestRoundData() external view returns (uint80, int256, uint256, uint256, uint80);
@@ -34,6 +38,8 @@ interface ISnapMainnetView {
     function midasVault(address rwa) external view returns (address);
     function quote(address rwa, uint256 amountIn) external view returns (uint256);
     function maxAmountIn(address rwa) external view returns (uint256);
+    function morphoAdapterFactory() external view returns (address);
+    function morphoMarketLiquidity() external view returns (uint256);
 }
 
 contract SnapMainnetForkSmokeTest {
@@ -118,7 +124,7 @@ contract SnapMainnetForkSmokeTest {
         uint256 vaultMaxWithdraw = IMorphoVaultLiquidityView(snap.vault()).maxWithdraw(address(snap));
         uint256 previewShares = IMorphoVaultLiquidityView(snap.vault()).previewWithdraw(reportedLiquidity);
         emit VaultLiquidityCrossCheck(reportedLiquidity, vaultMaxWithdraw, previewShares);
-        uint256 idleStable = IERC20(snap.stable()).balanceOf(snap.vault());
+        uint256 idleStable = IERC20Fork(snap.stable()).balanceOf(snap.vault());
         uint256 adapterLiquidity = snap.morphoMarketLiquidity();
         emit MorphoLiquidityBreakdown(snap.morphoAdapterFactory(), idleStable, adapterLiquidity, reportedLiquidity);
     }
