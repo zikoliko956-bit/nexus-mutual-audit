@@ -32,20 +32,12 @@ interface ISnapMainnetView {
 contract SnapMainnetForkSmokeTest {
     event MidasForkSnapshot(
         uint256 blockNumber,
-        bool paused,
-        uint256 vaultLiquidity,
-        uint256 exposure,
-        uint256 maxExposure,
-        uint256 maxPrice,
         uint256 normalizedLivePrice,
         uint256 updatedAt,
-        uint256 maxAge,
-        uint256 discountBps,
-        address priceFeed,
-        address stable,
-        address vault,
-        address redemptionVault
+        uint256 exposure,
+        uint256 maxExposure
     );
+    event MidasForkControls(bool paused, uint256 vaultLiquidity, uint256 maxPrice, uint256 maxAge, uint256 discountBps);
     address constant SNAP_MIDAS = 0xdEEF55CD91aDb852fC6F7eb50a2411696Fd292Fe;
     address constant SNAP_OPENEDEN = 0x4e8e43608e0a07BC8335f768a02571314F76a734;
     address constant MTBILL = 0xDD629E5241CbC5919847783e6C96B2De4754e438;
@@ -92,19 +84,17 @@ contract SnapMainnetForkSmokeTest {
 
         emit MidasForkSnapshot(
             block.number,
-            snap.paused(),
-            snap.vaultLiquidity(),
-            a.exposure,
-            a.maxExposure,
-            a.maxPrice,
             normalizedPrice,
             updatedAt,
+            a.exposure,
+            a.maxExposure
+        );
+        emit MidasForkControls(
+            snap.paused(),
+            snap.vaultLiquidity(),
+            a.maxPrice,
             a.maxAge,
-            a.discountBps,
-            a.priceFeed,
-            snap.stable(),
-            snap.vault(),
-            snap.midasVault(MTBILL)
+            a.discountBps
         );
     }
 }
