@@ -27,6 +27,8 @@ interface ISnapMainnetView {
     function vault() external view returns (address);
     function assets(address rwa) external view returns (AssetView memory);
     function midasVault(address rwa) external view returns (address);
+    function quote(address rwa, uint256 amountIn) external view returns (uint256);
+    function maxAmountIn(address rwa) external view returns (uint256);
 }
 
 contract SnapMainnetForkSmokeTest {
@@ -38,6 +40,7 @@ contract SnapMainnetForkSmokeTest {
         uint256 maxExposure
     );
     event MidasForkControls(bool paused, uint256 vaultLiquidity, uint256 maxPrice, uint256 maxAge, uint256 discountBps);
+    event MidasQuoteSnapshot(bool quoteOk, uint256 sampleAmountIn, uint256 quotedStableOut, uint256 maxAmountIn);
     address constant SNAP_MIDAS = 0xdEEF55CD91aDb852fC6F7eb50a2411696Fd292Fe;
     address constant SNAP_OPENEDEN = 0x4e8e43608e0a07BC8335f768a02571314F76a734;
     address constant MTBILL = 0xDD629E5241CbC5919847783e6C96B2De4754e438;
@@ -89,6 +92,18 @@ contract SnapMainnetForkSmokeTest {
             a.exposure,
             a.maxExposure
         );
+        bool quoteOk;
+        uint256 sampleAmountIn;
+        uint256 quotedStableOut;
+        uint8 rwaDecimals = IERC20MetadataFork(MTBILL).decimals();
+        require(rwaDecimals <= 18, "unexpected mTBILL decimals");
+        sampleAmountIn = 10 ** rwaDecimals;
+        if (!snap.paused()) {
+            try snap.quote(MTBILL, sampleAmountIn) returns (uint256 out) {
+                quoteOk = true;
+                quotedStableOut = out;
+            } catch {}
+        }
         emit MidasForkControls(
             snap.paused(),
             snap.vaultLiquidity(),
@@ -96,5 +111,6 @@ contract SnapMainnetForkSmokeTest {
             a.maxAge,
             a.discountBps
         );
+        emit MidasQuoteSnapshot(quoteOk, sampleAmountIn, quotedStableOut, snap.maxAmountIn(MTBILL));
     }
 }
