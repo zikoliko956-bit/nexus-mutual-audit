@@ -53,6 +53,18 @@ jobs:
           forge install OpenZeppelin/openzeppelin-contracts@v5.2.0 --no-git
           forge install OpenZeppelin/openzeppelin-contracts-upgradeable@v5.2.0 --no-git
 
+      - name: Install Slither static analyzer
+        run: |
+          python3 -m pip install --user slither-analyzer
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Run Slither on in-scope SNAP contracts
+        run: |
+          slither target/packages/redstone-oev/snap/SnapMidas.sol --solc-remaps "@openzeppelin/contracts/proxy/utils/Initializable.sol=lib/openzeppelin-contracts-upgradeable/contracts/proxy/utils/Initializable.sol @openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/ @openzeppelin/contracts-upgradeable/=lib/openzeppelin-contracts-upgradeable/contracts/" --exclude-dependencies --json slither-snapmidas.json
+          slither target/packages/redstone-oev/snap/SnapOpenEden.sol --solc-remaps "@openzeppelin/contracts/proxy/utils/Initializable.sol=lib/openzeppelin-contracts-upgradeable/contracts/proxy/utils/Initializable.sol @openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/ @openzeppelin/contracts-upgradeable/=lib/openzeppelin-contracts-upgradeable/contracts/" --exclude-dependencies --json slither-snapopeneden.json
+          slither target/packages/redstone-oev/snap/RedeemingSnap.sol --solc-remaps "@openzeppelin/contracts/proxy/utils/Initializable.sol=lib/openzeppelin-contracts-upgradeable/contracts/proxy/utils/Initializable.sol @openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/ @openzeppelin/contracts-upgradeable/=lib/openzeppelin-contracts-upgradeable/contracts/" --exclude-dependencies --json slither-redeemingsnap.json
+          slither target/packages/redstone-oev/snap/SettleNativeAtomicProvider.sol --solc-remaps "@openzeppelin/contracts/proxy/utils/Initializable.sol=lib/openzeppelin-contracts-upgradeable/contracts/proxy/utils/Initializable.sol @openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/ @openzeppelin/contracts-upgradeable/=lib/openzeppelin-contracts-upgradeable/contracts/" --exclude-dependencies --json slither-settleprovider.json
+
       - name: Compile only in-scope SNAP entrypoints
         run: |
           forge build --sizes \
