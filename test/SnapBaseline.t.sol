@@ -11,7 +11,18 @@ contract SnapCaller {
     function unpause(SnapMidas snap) external { snap.unpause(); }
 }
 
+contract MockPriceFeed {
+    int256 public answer = 1e18;
+    uint8 public decimals = 18;
+    function setAnswer(int256 nextAnswer) external { answer = nextAnswer; }
+    function latestRoundData() external view returns (uint80, int256, uint256, uint256, uint80) {
+        return (1, answer, block.timestamp, block.timestamp, 1);
+    }
+}
+
 contract SnapBaselineTest {
+    uint256 constant UNIT = 1e18;
+
     function _deploy() internal returns (SnapMidas snap, SnapMidas implementation) {
         ERC20Mock stable = new ERC20Mock();
         ERC4626Mock vault = new ERC4626Mock(address(stable));
@@ -20,6 +31,28 @@ contract SnapBaselineTest {
             address(implementation), abi.encodeWithSignature("initialize(address)", address(this))
         );
         snap = SnapMidas(address(proxy));
+    }
+
+    function _market(uint256 maxExposure)
+        internal
+        returns (SnapMidas snap, ERC20Mock stable, ERC20Mock rwa, ERC4626Mock vault)
+    {
+        stable = new ERC20Mock();
+        rwa = new ERC20Mock();
+        vault = new ERC4626Mock(address(stable));
+        SnapMidas implementation = new SnapMidas(vault, address(this), address(0));
+        ERC1967Proxy proxy = new ERC1967Proxy(
+            address(implementation), abi.encodeWithSignature("initialize(address)", address(this))
+        );
+        snap = SnapMidas(address(proxy));
+
+        MockPriceFeed feed = new MockPriceFeed();
+        snap.setDepegCheckDisabled(true);
+        snap.setAsset(address(rwa), address(feed), 0, 3600, maxExposure, UNIT);
+
+        stable.mint(address(this), 1_000 * UNIT);
+        stable.approve(address(vault), type(uint256).max);
+        vault.deposit(1_000 * UNIT, address(snap));
     }
 
     function testImplementationInitializerIsLocked() external {
@@ -54,5 +87,45 @@ contract SnapBaselineTest {
         require(!unauthorizedUnpause, "non-owner unpaused contract");
         snap.unpause();
         require(!snap.paused(), "owner could not unpause");
+    }
+
+    function testSellEnforcesMinOutAndLeavesAccountingUnchangedOnRevert() external {
+        (SnapMidas snap, , ERC20Mock rwa, ) = _market(100 * UNIT);
+        rwa.mint(address(this), 10 * UNIT);
+        rwa.approve(address(snap), type(uint256).max);
+
+        (bool ok,) = address(snap).call(
+            abi.encodeWithSignature("sell(address,uint256,uint256)", address(rwa), 10 * UNIT, 10 * UNIT + 1)
+        );
+        require(!ok, "sell bypassed minOut");
+        require(snap.accounted(address(rwa)) == 0, "accounting changed after reverted sell");
+        (,,,, uint256 exposure,) = snap.assets(address(rwa));
+        require(exposure == 0, "exposure changed after reverted sell");
+    }
+
+    function testSellEnforcesMaxExposure() external {
+        (SnapMidas snap, , ERC20Mock rwa, ) = _market(5 * UNIT);
+        rwa.mint(address(this), 6 * UNIT);
+        rwa.approve(address(snap), type(uint256).max);
+
+        (bool ok,) = address(snap).call(
+            abi.encodeWithSignature("sell(address,uint256,uint256)", address(rwa), 6 * UNIT, 0)
+        );
+        require(!ok, "sell bypassed maxExposure");
+        require(snap.accounted(address(rwa)) == 0, "accounting changed after cap rejection");
+    }
+
+    function testSuccessfulSellUpdatesAccountingAndPaysStable() external {
+        (SnapMidas snap, ERC20Mock stable, ERC20Mock rwa, ) = _market(100 * UNIT);
+        rwa.mint(address(this), 10 * UNIT);
+        rwa.approve(address(snap), type(uint256).max);
+        uint256 beforeStable = stable.balanceOf(address(this));
+
+        uint256 out = snap.sell(address(rwa), 10 * UNIT, 10 * UNIT);
+        require(out == 10 * UNIT, "unexpected quote output");
+        require(stable.balanceOf(address(this)) == beforeStable + out, "stable payout mismatch");
+        require(snap.accounted(address(rwa)) == 10 * UNIT, "accounted mismatch");
+        (,,,, uint256 exposure,) = snap.assets(address(rwa));
+        require(exposure == 10 * UNIT, "exposure mismatch");
     }
 }
