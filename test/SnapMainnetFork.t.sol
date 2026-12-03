@@ -75,14 +75,17 @@ contract SnapMainnetForkSmokeTest {
         uint256 exposure,
         uint256 filedAllowance
     );
-    event OpenEdenRedemptionState(
+    event OpenEdenBalances(
         address redeemer,
         address sanctionsList,
         address rwa,
         uint256 stableBalance,
         uint256 rwaBalance,
         uint256 accounted,
-        uint256 exposure,
+        uint256 exposure
+    );
+    event OpenEdenQueueState(
+        address rwa,
         uint256 queued,
         uint256 pending,
         uint256 minRedeem
@@ -181,21 +184,19 @@ contract SnapMainnetForkSmokeTest {
     }
 
     function _emitOpenEdenRedemptionSnapshot(ISnapMainnetView snap, uint256 exposure) internal {
-        uint256 stableBalance = IERC20Fork(snap.stable()).balanceOf(address(snap));
-        uint256 rwaBalance = IERC20Fork(TBILL).balanceOf(address(snap));
-        uint256 accounted = snap.accounted(TBILL);
-        uint256 queuedAmount = snap.queued(TBILL);
-        uint256 pending = IOpenEdenPendingView(TBILL).getWithdrawalUserInfo(address(snap));
-        emit OpenEdenRedemptionState(
+        emit OpenEdenBalances(
             snap.redeemer(),
             snap.sanctionsList(),
             TBILL,
-            stableBalance,
-            rwaBalance,
-            accounted,
-            exposure,
-            queuedAmount,
-            pending,
+            IERC20Fork(snap.stable()).balanceOf(address(snap)),
+            IERC20Fork(TBILL).balanceOf(address(snap)),
+            snap.accounted(TBILL),
+            exposure
+        );
+        emit OpenEdenQueueState(
+            TBILL,
+            snap.queued(TBILL),
+            IOpenEdenPendingView(TBILL).getWithdrawalUserInfo(address(snap)),
             snap.minRedeem(TBILL)
         );
     }
