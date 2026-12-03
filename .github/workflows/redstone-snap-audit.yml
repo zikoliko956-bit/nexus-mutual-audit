@@ -52,8 +52,14 @@ jobs:
           forge install OpenZeppelin/openzeppelin-contracts@v5.2.0 --no-git
           forge install OpenZeppelin/openzeppelin-contracts-upgradeable@v5.2.0 --no-git
 
-      - name: Compile in-scope SNAP contracts
-        run: forge build --sizes
+      - name: Compile only in-scope SNAP entrypoints
+        run: |
+          forge build --sizes \
+            target/packages/redstone-oev/snap/SnapMidas.sol \
+            target/packages/redstone-oev/snap/SnapOpenEden.sol \
+            target/packages/redstone-oev/snap/RedeemingSnap.sol \
+            target/packages/redstone-oev/snap/SettleNativeAtomicProvider.sol \
+            target/packages/redstone-oev/snap/SettleNativeAtomicProviderStorageV1.sol
 
       - name: Publish compiler output
         if: always()
