@@ -86,7 +86,9 @@ jobs:
           echo "Checking RPC endpoint..."
           curl --fail --silent --show-error --max-time 15             -H 'content-type: application/json'             --data '{"jsonrpc":"2.0","method":"eth_chainId","params":[],"id":1}'             "$MAINNET_RPC_URL"
 
-          forge test --match-path test/SnapMainnetFork.t.sol --fork-url "$MAINNET_RPC_URL" -vvv
+          FORK_BLOCK="$(cast block-number --rpc-url "$MAINNET_RPC_URL")"
+          echo "Running read-only fork tests at Ethereum block: $FORK_BLOCK"
+          forge test --match-path test/SnapMainnetFork.t.sol --fork-url "$MAINNET_RPC_URL" --fork-block-number "$FORK_BLOCK" -vvv
 
       - name: Publish compiler output
         if: always()
