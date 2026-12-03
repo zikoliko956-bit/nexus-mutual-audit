@@ -14,7 +14,7 @@ contract SnapCaller {
 contract SnapBaselineTest {
     function _deploy() internal returns (SnapMidas snap, SnapMidas implementation) {
         ERC20Mock stable = new ERC20Mock();
-        ERC4626Mock vault = new ERC4626Mock(stable);
+        ERC4626Mock vault = new ERC4626Mock(address(stable));
         implementation = new SnapMidas(vault, address(this), address(0));
         ERC1967Proxy proxy = new ERC1967Proxy(
             address(implementation), abi.encodeWithSignature("initialize(address)", address(this))
