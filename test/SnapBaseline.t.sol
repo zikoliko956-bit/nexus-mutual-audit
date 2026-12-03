@@ -373,6 +373,32 @@ contract SnapOpenEdenLifecycleTest {
         require(asset.exposure == 10 * UNIT, "returned exposure should remain");
     }
 
+    function testOpenEdenMultipleQueuedRedemptionsSettleIndependently() external {
+        (SnapOpenEden snap,, MockOpenEdenVault rwa,) = _market(100 * UNIT);
+        _sellAndQueue(snap, rwa, 10 * UNIT);
+        _sellAndQueue(snap, rwa, 5 * UNIT);
+
+        require(snap.queued(address(rwa)) == 15 * UNIT, "combined queue mismatch");
+        require(snap.accounted(address(rwa)) == 0, "combined accounted mismatch");
+
+        // First request is processed; the second remains pending.
+        rwa.setPending(address(snap), 5 * UNIT);
+        snap.bookOpenEdenRedemption(address(rwa));
+        require(snap.queued(address(rwa)) == 5 * UNIT, "second request queue lost");
+        require(snap.accounted(address(rwa)) == 0, "unexpected return accounting");
+        Asset memory afterFirst = snap.assets(address(rwa));
+        require(afterFirst.exposure == 5 * UNIT, "processed exposure not isolated");
+
+        // The remaining request is cancelled and all its RWA is returned.
+        rwa.setPending(address(snap), 0);
+        rwa.returnRwa(address(snap), 5 * UNIT);
+        snap.bookOpenEdenRedemption(address(rwa));
+        require(snap.queued(address(rwa)) == 0, "final queue not cleared");
+        require(snap.accounted(address(rwa)) == 5 * UNIT, "returned second request not accounted");
+        Asset memory afterSecond = snap.assets(address(rwa));
+        require(afterSecond.exposure == 5 * UNIT, "returned exposure was incorrectly reduced");
+    }
+
     function testOpenEdenOnlyOwnerCanLowerQueuedAmount() external {
         (SnapOpenEden snap,, MockOpenEdenVault rwa,) = _market(100 * UNIT);
         _sellAndQueue(snap, rwa, 10 * UNIT);
