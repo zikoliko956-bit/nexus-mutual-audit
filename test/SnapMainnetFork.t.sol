@@ -85,32 +85,28 @@ contract SnapMainnetForkSmokeTest {
         require(normalizedPrice <= a.maxPrice, "configured maxPrice below live feed price");
         require(a.discountBps < 10_000, "invalid configured discount");
 
-        emit MidasForkSnapshot(
-            block.number,
-            normalizedPrice,
-            updatedAt,
-            a.exposure,
-            a.maxExposure
-        );
-        bool quoteOk;
-        uint256 sampleAmountIn;
-        uint256 quotedStableOut;
+        _emitOperationalSnapshot(snap, a, normalizedPrice, updatedAt);
+    }
+    function _emitOperationalSnapshot(
+        ISnapMainnetView snap,
+        ISnapMainnetView.AssetView memory a,
+        uint256 normalizedPrice,
+        uint256 updatedAt
+    ) internal {
         uint8 rwaDecimals = IERC20MetadataFork(MTBILL).decimals();
         require(rwaDecimals <= 18, "unexpected mTBILL decimals");
-        sampleAmountIn = 10 ** rwaDecimals;
+        uint256 sampleAmountIn = 10 ** rwaDecimals;
+        bool quoteOk;
+        uint256 quotedStableOut;
         if (!snap.paused()) {
             try snap.quote(MTBILL, sampleAmountIn) returns (uint256 out) {
                 quoteOk = true;
                 quotedStableOut = out;
             } catch {}
         }
-        emit MidasForkControls(
-            snap.paused(),
-            snap.vaultLiquidity(),
-            a.maxPrice,
-            a.maxAge,
-            a.discountBps
-        );
+        emit MidasForkSnapshot(block.number, normalizedPrice, updatedAt, a.exposure, a.maxExposure);
+        emit MidasForkControls(snap.paused(), snap.vaultLiquidity(), a.maxPrice, a.maxAge, a.discountBps);
         emit MidasQuoteSnapshot(quoteOk, sampleAmountIn, quotedStableOut, snap.maxAmountIn(MTBILL));
     }
+
 }
