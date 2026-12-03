@@ -274,6 +274,12 @@ contract MockOpenEdenVault is ERC20Mock {
     }
 }
 
+contract OpenEdenCaller {
+    function lower(SnapOpenEden snap, address rwa, uint256 amount) external {
+        snap.lowerQueued(rwa, amount);
+    }
+}
+
 contract SnapOpenEdenLifecycleTest {
     uint256 constant UNIT = 1e18;
 
@@ -371,15 +377,13 @@ contract SnapOpenEdenLifecycleTest {
         (SnapOpenEden snap,, MockOpenEdenVault rwa,) = _market(100 * UNIT);
         _sellAndQueue(snap, rwa, 10 * UNIT);
 
-        SnapCaller caller = new SnapCaller();
-        (bool ok,) = address(caller).call(
-            abi.encodeWithSignature("unpause(address)", address(snap))
+        OpenEdenCaller caller = new OpenEdenCaller();
+        (bool unauthorized,) = address(caller).call(
+            abi.encodeWithSignature("lower(SnapOpenEden,address,uint256)", address(snap), address(rwa), UNIT)
         );
-        ok;
-        (bool lowered,) = address(snap).call(
-            abi.encodeWithSignature("lowerQueued(address,uint256)", address(rwa), UNIT)
-        );
-        require(lowered, "owner could not lower queued amount");
+        require(!unauthorized, "non-owner lowered queued amount");
+
+        snap.lowerQueued(address(rwa), UNIT);
         require(snap.queued(address(rwa)) == 9 * UNIT, "lowerQueued amount mismatch");
     }
 }
