@@ -40,7 +40,6 @@ contract SnapMainnetForkSmokeTest {
         require(snap.owner() != address(0), "proxy owner is zero");
         require(snap.stable() != address(0), "stable is zero");
         require(snap.vault() != address(0), "vault is zero");
-        // Read-only checks: no state changes or transactions are sent to mainnet.
         snap.paused();
         snap.vaultLiquidity();
     }
@@ -53,8 +52,6 @@ contract SnapMainnetForkSmokeTest {
         _checkProxy(SNAP_OPENEDEN);
     }
 
-    // Validate the actual deployed mTBILL configuration and independently
-    // reproduce the price-ceiling normalization used by the in-scope SNAP code.
     function testMidasMTBillFeedAndMaxPriceOnMainnetFork() external view {
         ISnapMainnetView snap = ISnapMainnetView(SNAP_MIDAS);
         require(MTBILL.code.length > 0, "mTBILL token missing");
@@ -63,7 +60,7 @@ contract SnapMainnetForkSmokeTest {
         require(a.maxAge > 0, "mTBILL maxAge is zero");
         require(snap.midasVault(MTBILL) != address(0), "mTBILL redemption vault unset");
 
-        (,, , int256 answer, uint256 updatedAt,) = _readFeed(a.priceFeed);
+        (, int256 answer,, uint256 updatedAt,) = IPriceFeedFork(a.priceFeed).latestRoundData();
         require(answer > 0, "mTBILL feed answer invalid");
         require(updatedAt <= block.timestamp, "mTBILL feed timestamp is future");
         require(block.timestamp - updatedAt <= a.maxAge, "mTBILL feed stale");
@@ -76,13 +73,5 @@ contract SnapMainnetForkSmokeTest {
         uint256 normalizedPrice = (value * 1e18) / units;
         require(normalizedPrice <= a.maxPrice, "configured maxPrice below live feed price");
         require(a.discountBps < 10_000, "invalid configured discount");
-    }
-
-    function _readFeed(address feed)
-        internal
-        view
-        returns (uint80 roundId, int256 answer, uint256 startedAt, uint256 updatedAt, uint80 answeredInRound)
-    {
-        return IPriceFeedFork(feed).latestRoundData();
     }
 }
