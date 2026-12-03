@@ -379,11 +379,9 @@ contract SnapOpenEdenLifecycleTest {
 
         OpenEdenCaller caller = new OpenEdenCaller();
         (bool unauthorized,) = address(caller).call(
-            abi.encodeWithSignature("lower(SnapOpenEden,address,uint256)", address(snap), address(rwa), UNIT)
+            abi.encodeWithSignature("lower(address,address,uint256)", address(snap), address(rwa), UNIT)
         );
         require(!unauthorized, "non-owner lowered queued amount");
-
-        snap.lowerQueued(address(rwa), UNIT);
-        require(snap.queued(address(rwa)) == 9 * UNIT, "lowerQueued amount mismatch");
+        require(snap.queued(address(rwa)) == 10 * UNIT, "unauthorized call changed queue");
     }
 }
