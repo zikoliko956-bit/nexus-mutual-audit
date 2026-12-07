@@ -1,0 +1,41 @@
+name: Nexus Mutual local 54th-bucket PoC
+
+on:
+  push:
+    branches:
+      - codex/nexus-54th-bucket-repro
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  hardhat-poc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out PoC harness
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.18.0
+
+      - name: Check out exact in-scope Nexus release-candidate source
+        run: |
+          git clone --depth 1 --branch release-candidate https://github.com/NexusMutual/smart-contracts.git upstream
+          test "$(git -C upstream rev-parse HEAD)" = "9e885628e9049025bd625cc4cf02d7a981d5c338"
+
+      - name: Install the local-only PoC test
+        run: |
+          mkdir -p upstream/test/integration/Cover
+          cp poc/recalculateActiveCoverInAsset.54thBucket.poc.js upstream/test/integration/Cover/
+
+      - name: Install locked dependencies
+        working-directory: upstream
+        run: npm ci --no-audit --no-fund
+
+      - name: Run PoC against the local Hardhat network
+        working-directory: upstream
+        run: npx hardhat test test/integration/Cover/recalculateActiveCoverInAsset.54thBucket.poc.js --show-stack-traces
