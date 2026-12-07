@@ -99,6 +99,17 @@ describe('PoC candidate: Cover.recalculateActiveCoverInAsset 54th bucket', funct
     const targetTimestamp = expiration + 2n;
     expect(ceilDiv(expiration, COVER_BUCKET_SIZE)).to.be.gt(targetTimestamp / COVER_BUCKET_SIZE);
     await time.setNextBlockTimestamp(Number(targetTimestamp));
+    const firstActiveBucketAtExpiry = await stakingPool1.getFirstActiveBucketId();
+    const allocationAtExpiry = await stakingPool1.coverTrancheAllocations(allocation.allocationId);
+    console.log('EXPIRY_STATE', {
+      targetTimestamp: targetTimestamp.toString(),
+      currentStakingBucket: (targetTimestamp / STAKING_BUCKET_SIZE).toString(),
+      expirationStakingBucket: ceilDiv(expiration, STAKING_BUCKET_SIZE).toString(),
+      firstActiveBucketAtExpiry: firstActiveBucketAtExpiry.toString(),
+      allocationAtExpiry: allocationAtExpiry.toString(),
+    });
+    expect(allocationAtExpiry).to.be.gt(0n);
+    expect(firstActiveBucketAtExpiry).to.be.lt(ceilDiv(expiration, STAKING_BUCKET_SIZE));
     await expect(cover.expireCover(coverId)).to.be.revertedWithPanic(0x11);
 
     const allocationAfterFailedExpiry = await stakingPool1.coverTrancheAllocations(allocation.allocationId);
